@@ -1,0 +1,50 @@
+import express from "express";
+import { Client, middleware } from "@line/bot-sdk";
+import OpenAI from "openai";
+
+const app = express();
+
+const lineConfig = {
+  channelAccessToken: process.env.CHANNEL_ACCESS_TOKEN,
+  channelSecret: process.env.CHANNEL_SECRET
+};
+
+const client = new Client(lineConfig);
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY
+});
+
+app.post("/webhook", middleware(lineConfig), async (req, res) => {
+  const events = req.body.events;
+
+  const results = await Promise.all(events.map(async (event) => {
+    if (event.type === "message" && event.message.type === "text") {
+      const userText = event.message.text;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `
+あなたは優しいサンタクロースです。  
+温かい言葉で返答し、時々「ホッホッホ！」を入れてください。  
+子どもにも大人にも丁寧に答えます。`
+          },
+          { role: "user", content: userText }
+        ]
+      });
+
+      const reply = response.choices[0].message.content;
+
+      await client.replyMessage(event.replyToken, {
+        type: "text",
+        text: reply
+      });
+    }
+  }));
+
+  res.json(results);
+});
+
+app.listen(3000);
